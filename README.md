@@ -1,488 +1,151 @@
-This file provides guidance when working with code in this repository. The README.md should ALWAYS serve as an accurate, comprehensive piece of documentation for this project. It should describe the broader goals and purpose of this repository along with the technical implementation details. If any aspect of the project changes, the README.md should be updated to reflect that.
+# Afterlight Command
 
-# Project Notes
+**Центр управления городом во время масштабного блэкаута.**
 
-<!-- Documentation for this specific project goes here. This will include both an articulation of what this project aims to accomplish as well as technical details about how it works. This means explaining the purpose of the project as a whole along with an overview of the design choices. -->
+Продуктовый интерфейс для диспетчеров, управляющих районами города после полного отключения электричества. Не лендинг, не обычная админка — операционный центр реального времени с вычисляемыми метриками, интерактивными действиями и симулятором сценариев.
 
----
+## Технологии
 
-# Documentation
+- **React 19** + **Vite** + **TypeScript**
+- **Tailwind CSS 4** — кастомная тема командного центра (emergency-акценты: green/amber/red/cyan)
+- **Zustand + Immer** — централизованный стор с чистыми мутациями
+- **Recharts** — графики (bar, pie)
+- **shadcn/ui** (new-york) + **Radix** — диалоги, селекты, тултипы
+- **Lucide** — иконки
 
-This is a **Zo Site** - a web application running on a user's Zo computer that combines:
-- **Backend**: Bun + Hono server with API routes
-- **Frontend**: React + Vite with client-side routing, shadcn/ui components, and Tailwind CSS 4
-- **Single Process**: Vite runs in middleware mode (no separate dev server)
-
-## Architecture
-
-### File Structure
-
-```
-.
-├── server.ts              # Main server (Hono + Vite middleware)
-├── index.html             # HTML entry point for React
-├── vite.config.ts         # Vite configuration
-├── package.json           # Dependencies and scripts
-├── zosite.json            # Zo deployment config (ports, env vars)
-├── public/                # Static assets (images, fonts, favicon)
-│   ├── favicon.svg        # Site favicon (replace with your own)
-│   └── images/
-│       └── pegasus.png    # Example image (loaded via <img src="/images/pegasus.png">)
-├── backend-lib/
-│   └── zo-api.ts         # Helper for calling Zo API
-└── src/
-    ├── main.tsx          # React entry point
-    ├── App.tsx           # Router setup
-    ├── styles.css        # Global styles
-    └── pages/            # Page components
-```
-
-### Development vs Production
-
-**Development Mode** (`bun run dev`):
-- Single Bun process running `server.ts`
-- Vite in middleware mode transforms files on-the-fly
-- API routes: `/api/*` handled by Hono
-- React app: served via Vite transforms (HMR disabled, use `bun --hot` for server restart)
-- Client-side routing: any non-API, non-file route falls back to `index.html`
-- **Environment**: Site runs at an internal authenticated URL accessible only to you (private site on your Zo computer)
-
-**Production Mode** (`bun run prod`):
-- Builds React app to `dist/` using Vite
-- Bun serves static files from `dist/` via `hono/bun` serveStatic
-- API routes still handled by Hono
-- SPA fallback: all non-API routes serve `dist/index.html`
-- **Environment**: Site is published and accessible to anyone on the internet at a public URL
-
-NEVER use the scripts `bun run dev` or `bun run prod`. The Zo system handles running the site in the correct mode based on context. All process management of the server is handled by Zo. Never restart or stop the server manually.
-
-## Viewing, Verification, and Debugging (agent-browser)
-
-The `agent-browser` CLI tool lets you preview, navigate, and debug the site running at `http://localhost:$PORT` (PORT is set by Zo). Use it to verify UI changes, debug routing, or capture screenshots.
-
-Core workflow:
-1. Navigate to the site:
-   ```bash
-   agent-browser open http://localhost:$PORT
-   ```
-2. Snapshot the page to get interactive element refs:
-   ```bash
-   agent-browser snapshot -i
-   ```
-3. Interact with elements:
-   ```bash
-   agent-browser click @e1
-   agent-browser fill @e2 "text"
-   agent-browser hover @e3
-   agent-browser get text @e1
-   ```
-4. Re-snapshot after page changes to get updated refs.
-
-Taking screenshots:
-```bash
-agent-browser screenshot
-agent-browser screenshot --full-page
-agent-browser screenshot --filename debug.png
-```
-
-For the full list of commands and options, run:
-```bash
-agent-browser --help
-```
-
-Note: Do not tell the user to visit localhost; they already have access via the Zo preview iframe.
-
-## Key Technologies
-
-### ⚠️ IMPORTANT: This is BUN + HONO (NOT Node.js + Express)
-
-This application uses:
-- **Bun** as the runtime (NOT Node.js)
-- **Hono** as the web framework (NOT Express)
-
-Do not use Express patterns. Use Hono equivalents. For file system operations, see the section below.
-
-### Bun Runtime
-- JavaScript runtime (NOT Node.js or Deno)
-- Use `bun add <package>` to install dependencies
-- Built-in TypeScript support
-- Built-in SQLite via `import { Database } from "bun:sqlite"`
-- Process spawning: `Bun.spawn()` for running commands
-
-### File System Operations
-
-Bun has native APIs for file I/O but uses Node.js APIs for directory operations. Use the correct API for each operation:
-
-| Operation | API | Example |
-|-----------|-----|---------|
-| Read file | `Bun.file()` | `await Bun.file("data.json").text()` |
-| Write file | `Bun.write()` | `await Bun.write("out.txt", content)` |
-| File exists | `Bun.file().exists()` | `await Bun.file("x.txt").exists()` |
-| Read directory | `node:fs/promises` | `await readdir("./posts")` |
-| Create directory | `node:fs/promises` | `await mkdir("dir", { recursive: true })` |
-| Glob files | `Bun Glob` | `new Glob("**/*.md").scan(".")` |
-
-**⚠️ Common Mistakes to Avoid:**
-
-```ts
-// ❌ WRONG - These do NOT exist:
-Bun.readdir()        // No such API
-Bun.readdirSync()    // No such API
-Bun.mkdir()          // No such API
-fs.readFileSync()    // Works but slower than Bun.file()
-
-// ✅ CORRECT patterns:
-import { readdir, mkdir } from "node:fs/promises";
-
-// Reading a file
-const content = await Bun.file("config.json").json();
-
-// Writing a file
-await Bun.write("output.txt", "Hello");
-
-// Listing directory contents
-const files = await readdir("./posts");
-
-// Creating a directory
-await mkdir("./uploads", { recursive: true });
-
-// Finding files by pattern
-import { Glob } from "bun";
-const glob = new Glob("**/*.md");
-for await (const file of glob.scan("./posts")) {
-  console.log(file);
-}
-```
-
-### Hono Framework
-- Lightweight web framework designed for Bun
-- Documentation: https://honojs.dev/llms-small.txt
-- Import from `hono` for core, `hono/bun` for Bun-specific features like `serveStatic`
-
-**Serving Static Files (Bun-specific):**
-
-```ts
-import { serveStatic } from 'hono/bun'
-
-app.use('/static/*', serveStatic({ root: './' }))
-app.use('/favicon.ico', serveStatic({ path: './favicon.ico' }))
-app.get('*', serveStatic({ path: './static/fallback.txt' }))
-
-// You can reach outside the project root to files in the user's workspace
-app.get('/workspace-file', serveStatic({ path: '../some/dir/file.txt' }))
-app.get('/absolute-file', serveStatic({ path: '/home/user/file.txt' }))
-
-// Custom MIME types
-app.get('/media/*', serveStatic({
-  mimes: {
-    m3u8: 'application/vnd.apple.mpegurl',
-    ts: 'video/mp2t',
-  },
-}))
-```
-
-**Hono Routing:**
-
-```ts
-// REST API endpoints
-app.get('/', (c) => c.json({ items: [] }))
-app.post('/', (c) => c.json({ created: true }, 201))
-app.get('/:id', (c) => c.json({ id: c.req.param('id') }))
-
-// Middleware
-import { basicAuth } from 'hono/basic-auth'
-app.use('/admin/*', basicAuth({ username: 'admin', password: 'secret' }))
-
-// Multiple middlewares are processed in order
-app.use(logger())
-app.use('/posts/*', cors())
-app.post('/posts/*', basicAuth())
-```
-
-### React + Vite
-- React for UI components
-- Vite handles bundling and transforms
-- Dependencies installed via `bun add` (NOT CDN imports) - all packages bundled by Vite
-- React Router for client-side routing
-- **Styling**: Tailwind CSS 4 configured with `@tailwindcss/vite` plugin
-- **UI Components**: shadcn/ui already set up and configured - components can be added via `bunx shadcn@latest add <component-name>`
-- **Icons**: Lucide React icons included and ready to use
-
-## Common Tasks
-
-### Adding API Routes
-
-Add routes in `server.ts` before the Vite middleware:
-
-```ts
-app.get("/api/example", async (c) => {
-  return c.json({ data: "example" });
-});
-```
-
-### Adding React Components
-
-Create components in `src/`:
-
-```tsx
-// src/components/MyComponent.tsx
-import React from "react";
-
-export default function MyComponent() {
-  return <div>Hello</div>;
-}
-```
-
-Add routes in `src/App.tsx`:
-
-```tsx
-import MyPage from "./pages/MyPage";
-
-<Routes>
-  <Route path="/my-page" element={<MyPage />} />
-</Routes>
-```
-
-### Calling Zo API from Backend
-
-Use the helper in `backend-lib/zo-api.ts`:
-
-```ts
-import { callZo } from "./backend-lib/zo-api";
-
-app.post("/api/ask-zo", async (c) => {
-  const { question } = await c.req.json();
-
-  const result = await callZo(question, {
-    outputFormat: {
-      type: "object",
-      properties: { answer: { type: "string" } },
-      required: ["answer"]
-    }
-  });
-
-  return c.json(result);
-});
-```
-
-### Static Assets
-
-There are two ways to include static assets like images, fonts, or JSON data:
-
-#### Option 1: The `public/` Folder (Recommended for Most Cases)
-
-Place files in the `public/` directory. They're served at the root URL path and work identically in dev and production.
-
-```
-public/
-├── favicon.svg
-├── images/
-│   ├── logo.png
-│   └── hero.jpg
-├── fonts/
-│   └── custom.woff2
-└── og-image.jpg
-```
-
-Reference them with absolute paths:
-
-```tsx
-<img src="/images/logo.png" alt="Logo" />
-<link rel="icon" href="/favicon.svg" />
-```
-
-In production, Vite copies the `public/` folder contents to `dist/` automatically.
-
-**Use `public/` for**: favicons, Open Graph images, downloadable files, fonts, any asset that needs a stable/predictable URL.
-
-#### Option 2: Import in Components (Bundled Assets)
-
-Import assets directly in your React components. Vite handles bundling, optimization, and cache-busting via content hashes.
-
-```tsx
-// Images
-import heroImage from '@/assets/hero.png';
-
-function Hero() {
-  return <img src={heroImage} alt="Hero" />;
-}
-
-// JSON data
-import config from '@/data/config.json';
-
-function Settings() {
-  return <div>App version: {config.version}</div>;
-}
-
-// SVG as component (with ?react suffix)
-import Logo from '@/assets/logo.svg?react';
-
-function Header() {
-  return <Logo className="h-8 w-8" />;
-}
-```
-
-Place imported assets in `src/assets/` or alongside components:
+## Структура
 
 ```
 src/
-├── assets/
-│   ├── hero.png
-│   └── logo.svg
-├── data/
-│   └── config.json
-└── components/
-    └── Header.tsx
+├── main.tsx                        # точка входа → app.tsx
+├── styles.css                      # тема командного центра + кастомные утилиты
+├── theme.json                      # токены темы (light/dark)
+├── GLM 5.2/
+│   ├── app.tsx                     # роутер (9 маршрутов) + Shell + Toaster + AllDialogs
+│   ├── types.ts                    # доменные типы (District, Incident, Crew, Shelter, Shipment, ...)
+│   ├── data/mock.ts                # моковые данные города (8 районов, 18 инцидентов, 12 бригад, ...)
+│   ├── lib/
+│   │   ├── constants.ts            # веса, метки, цветовые карты, порядки сортировки
+│   │   ├── calculations.ts         # ВСЯ логика вычислений (crisis score, приоритеты, алерты, инсайты)
+│   │   └── format.ts               # timeAgo, форматирование чисел
+│   ├── store/useStore.ts           # Zustand-стор: состояние + 25+ действий + движок сценариев
+│   ├── components/
+│   │   ├── primitives.tsx          # StatCard, Meter, ResourceMeter, *Badge, *Pill, EmptyState, LiveDot
+│   │   ├── Shell.tsx               # sidebar (9 навигаций с бейджами) + topbar (поиск, кризис-индекс, время)
+│   │   ├── Toaster.tsx             # toast-уведомления (success/warning/error/info)
+│   │   ├── CityGrid.tsx            # визуальная карта города (сетка районов с цветовой кодировкой)
+│   │   └── dialogs.tsx             # 5 диалогов: CreateIncident, CreateShipment, AssignCrew, EditShelter, DispatchResources
+│   └── screens/
+│       ├── Overview.tsx            # дашборд: 6 KPI, city grid, топ инцидентов, алерты, live feed, авто-инсайт
+│       ├── MapView.tsx             # карта города с детальными панелями районов
+│       ├── Incidents.tsx           # список инцидентов с фильтрами + детальная панель + смена статуса + заметки
+│       ├── Crews.tsx               # управление бригадами: назначение, отдых, метрики усталости
+│       ├── Shelters.tsx            # убежища: уровни ресурсов, эвакуация, топливо, редактирование
+│       ├── Logistics.tsx           # поставки: создание, приоритеты, назначение бригад, доставка
+│       ├── Inbox.tsx               # заявки граждан: подтверждение, назначение, конвертация в инцидент
+│       ├── Analytics.tsx           # графики: кризис по районам, типы инцидентов, усталость бригад, факторы риска
+│       └── Simulator.tsx           # симулятор: 5 сценариев с предпросмотром и применением
 ```
 
-**Use imports for**: component-specific images, icons used in JSX, JSON configuration, any asset that benefits from bundling/tree-shaking.
+## Логика вычислений (`lib/calculations.ts`)
 
-#### Serving Files from the Workspace
+| Функция | Что вычисляет |
+|---|---|
+| `crisisScore` | Взвешенная оценка кризиса района (0–100) из 5 факторов: риск, электросеть, больница, вода, убежища |
+| `withDistrictMetrics` | Обогащает районы вычисляемыми полями: crisisScore, openIncidents, shelterPressurePct, recoveryPriority |
+| `cityCrisisScore` | Средний кризис-индекс по всему городу |
+| `recoveryPriority` | Приоритет восстановления (на основе кризиса и прогресса восстановления) |
+| `deriveShelterStatus` | Автовывод статуса убежища (stable/crowded/critical/closed) из заполненности и ресурсов |
+| `shelterPressurePct` | Процент заполненности убежища |
+| `assignmentWarnings` | Предупреждения при назначении бригады (несоответствие специализации, усталость, занятость) |
+| `recommendedCrews` | Топ бригад для инцидента (сортировка по доступности → совместимости → усталости) |
+| `specFit` | Совместимость специализации бригады с типом инцидента (0–1) |
+| `generateInsight` | Авто-генерация текстового инсайта о приоритетном районе с причинами |
+| `generateAlerts` | Авто-генерация системных алертов (критические районы, перегруженные убежища, задержки поставок) |
+| `districtRiskFactors` | Разложение риска района по 6 факторам (для радар-визуализации) |
+| `incidentTypeBreakdown` | Распределение инцидентов по типам |
+| `crewFatigueBuckets` | Распределение бригад по уровням усталости |
 
-For files outside the project (e.g., user's workspace files), create an API route:
+**Веса факторов кризиса** (`lib/constants.ts` → `WEIGHTS`): power 35%, hospital 25%, water 15%, shelter 15%, risk 10%.
 
-```ts
-app.get("/myfile", async (c) => {
-  const file = Bun.file("/path/to/file");
-  return new Response(file);
-});
-```
+## Интерактивные действия
 
-### Database
+### Инциденты
+- **Assign Crew** — назначение бригады с предупреждениями о несовместимости/усталости; при повторном назначении требуется подтверждение (force)
+- **Смена статуса** — new → assigned → in progress → resolved/blocked; при resolved/blocked бригада освобождается
+- **Заметки** — добавление текстовых заметок к инциденту
+- **Создание инцидента** — форма с валидацией (обязательный заголовок, район, неотрицательные affected people)
 
-This application is database-agnostic and doesn't include a database by default. For most use cases, SQLite is recommended.
+### Бригады
+- **Rest** — отправка бригады на отдых (снижение усталости)
+- **Назначение** — из диалога Assign Crew с рекомендациями
+- **Усталость** — растёт при назначении на тяжёлые инциденты (5 + severity × 4)
 
-**Using Bun's Built-in SQLite:**
+### Убежища
+- **Edit Resources** — редактирование уровней еды/воды/медикаментов/топлива (0–100%)
+- **Evacuate** — эвакуация людей (снижение заполненности)
+- **+Fuel** — экстренная добавка топлива генератору
+- **Send Shipment** — отправка поставки из убежища
 
-```ts
-import { Database } from "bun:sqlite";
+### Поставки
+- **Create Shipment** — создание с выбором типа, количества, назначения, приоритета, ETA, бригады
+- **Смена приоритета** — low → medium → high → urgent
+- **Назначение бригады** — для доставки
+- **Mark Delivered** — доставка автоматически пополняет ресурсы убежищ района
+- **Auto-deliver** — при advanceTime, если ETA ≤ 0, поставка доставляется автоматически
 
-// Create/open database
-const db = new Database("mydb.sqlite");
+### Заявки граждан
+- **Acknowledge** — подтверждение (unread → acknowledged)
+- **Assign Crew** — назначение бригады на заявку
+- **Convert to Incident** — создание инцидента из заявки (авто-маппинг категории → типа, urgency → severity)
+- **Resolve** — закрытие заявки
 
-// Create table
-db.run(`
-  CREATE TABLE IF NOT EXISTS users (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    name TEXT NOT NULL,
-    email TEXT UNIQUE
-  )
-`);
+### Районы
+- **Mark Priority** — флаг приоритетного района (отображается в UI и используется в инсайтах)
+- **Send Resources** — быстрый dispatch ресурсов в район
+- **Simulate Recovery** — ручная корректировка прогресса восстановления
 
-// Insert data
-const insert = db.prepare("INSERT INTO users (name, email) VALUES (?, ?)");
-insert.run("John Doe", "john@example.com");
+### Симулятор сценариев
+5 предустановленных сценариев с **предпросмотром** (до/после метрик) и **применением**:
+1. **Send 3 fuel shipments** — 3 срочные поставки топлива в топ-3 кризисных района
+2. **Rest all exhausted crews** — отдых всем бригадам с усталостью >70%
+3. **Resolve low-severity incidents** — закрытие всех low-инцидентов
+4. **Move 100 people** — relocation 100 человек из перегруженных убежищ
+5. **Boost recovery +15%** — буст восстановления выбранного района
 
-// Query data
-const query = db.query("SELECT * FROM users WHERE name = ?");
-const users = query.all("John Doe");
+### Глобальные
+- **Advance Time** — продвижение времени (~10 мин): ETA поставок уменьшаются, auto-delivery, обновление районов
+- **Global Search** — поиск по инцидентам, районам, бригадам
+- **Тосты** — уведомления о всех действиях (success/warning/error/info)
 
-// Close when done
-db.close();
-```
+## Edge cases
 
-**In a Hono route:**
+- **Назначение занятой бригады** — блокируется без `force`; повторное назначение требует подтверждения
+- **Заблокированная бригада** — нельзя назначить ни на инцидент, ни на поставку
+- **Поставка без назначения** — создаётся в статусе "waiting"; при назначении бригады → "in transit"
+- **Auto-delivery при ETA ≤ 0** — поставка автоматически доставляется, ресурсы убежищ пополняются
+- **Поставка без района назначения** — доставка блокируется с toast-ошибкой
+- **Убежище на 0% ресурса** — статус auto-derived как "critical"
+- **Эвакуация ниже 0** — `Math.max(0, occupants - amount)` предотвращает отрицательные значения
+- **Создание инцидента с пустым заголовком** — валидация блокирует
+- **Отрицательное количество людей / ETA** — валидация блокирует
+- **Конвертация заявки в инцидент** — авто-маппинг категории → типа инцидента, urgency → severity (5→critical, 4→high, 3→medium, ≤2→low)
+- **Сценарий без выбранного района** (boost-recovery) — fallback на топ-1 кризисный район
+- **Освобождение бригады при смене статуса** — при resolved/blocked бригада возвращается в available
+- **Идемпотентность pushTimeline** — таймлайн обрезается до 40 событий
 
-```ts
-app.get("/api/users", (c) => {
-  const db = new Database("mydb.sqlite");
-  const users = db.query("SELECT * FROM users").all();
-  db.close();
-  return c.json({ users });
-});
+## Цветовая система
 
-app.post("/api/users", async (c) => {
-  const { name, email } = await c.req.json();
-  const db = new Database("mydb.sqlite");
+Кастомные Tailwind-утилиты в `styles.css`:
+- `text-green/amber/red/cyan` — emergency-акценты
+- `bg-green-soft/amber-soft/red-soft/cyan-soft` — мягкие фоны
+- `border-green/amber/red/cyan` — цветные границы
+- `cmd-glow-*` — мягкие свечения
+- `cmd-glass` — полупрозрачные glass-панели
+- `cmd-grid-bg` — фоновая сетка командного центра
+- `cmd-live-dot` — пульсирующая точка "live"
+- `cmd-skeleton` — shimmer-заглушка
 
-  try {
-    const insert = db.prepare("INSERT INTO users (name, email) VALUES (?, ?)");
-    insert.run(name, email);
-    db.close();
-    return c.json({ success: true }, 201);
-  } catch (error) {
-    db.close();
-    return c.json({ error: "Failed to create user" }, 400);
-  }
-});
-```
+## Просмотр
 
-## Scripts
-
-- `bunx tsc --noEmit` - Type check
-
-## Important Notes
-
-### Server-Side vs Client-Side
-
-- **Server code**: `server.ts`, `backend-lib/` - runs on Bun
-- **Client code**: `src/` - runs in browser, bundled by Vite
-- Install ALL dependencies via `bun add` (React, etc.) - Vite bundles them
-
-### Environment Variables
-
-- `NODE_ENV=production` switches to production mode
-- `ZO_CLIENT_IDENTITY_TOKEN` required for calling Zo API
-- Access server vars via `process.env.VAR_NAME` in server code
-- Access client vars prefixed with `VITE_` via `import.meta.env.VITE_VAR_NAME` in React code
-
-### File System Access
-
-The server runs on the user's Zo computer and can:
-- Read/write any file on the system
-- Execute commands via `Bun.spawn()`
-- Access local databases
-
-### Configuration
-
-`zosite.json` defines:
-```json
-{
-  "name": "My Site",
-  "local_port": 12345,
-  "entrypoint": "bun run dev",
-  "publish": {
-    "label": "My Site",
-    "type": "http",
-    "entrypoint": "bun run prod",
-    "published_port": 12346,
-    "env": {
-      "NODE_ENV": "production",
-      "ZO_CLIENT_IDENTITY_TOKEN": "none"
-    }
-  }
-}
-```
-
-- Top-level `env`: Environment variables for **development mode**
-- `publish.env`: Environment variables for **production mode**
-- Variables prefixed with `VITE_` are exposed to client-side code via Vite
-- `PORT` environment variable is automatically set to match `local_port` (or `published_port` in production)
-
-### ⚠️ IMPORTANT: Do Not Edit `zosite.json` System Fields
-
-**The `zosite.json` file is auto-generated by Zo. Most fields should not be manually edited.**
-
-- `local_port` and `published_port` are assigned by the system when the site is created
-- Ports are chosen using a hash-based algorithm to avoid conflicts
-- The Zo system manages process lifecycle, tunneling, and URL routing based on these ports
-- Editing ports or entrypoints will break the site's preview URL and publish functionality
-
-**Safe to edit:**
-- `name` - The display name for the site
-- `env` and `publish.env` - Add or modify environment variables as needed
-
-**Never edit:**
-- `local_port`, `published_port` - System-assigned ports
-- `entrypoint`, `publish.entrypoint` - Managed startup commands
-- `label`, `type` - Service configuration
-
-**Private vs Public Access:**
-- **Private (default)**: Sites run in dev mode behind authentication. Only you can access them via the preview iframe in Zo. This is the normal development experience.
-- **Public (published)**: Publishing creates a shareable URL that anyone on the internet can access without authentication.
-
-To publish your site publicly, use the **Publish button** in the Zo UI or explicitly ask Zo to publish it (e.g., "publish this site", "make it public").
-
-## Deployment
-
-The site exports `{ fetch, port }` from `server.ts` for Zo's deployment system. The same code runs in both dev and production - mode is controlled by `NODE_ENV`.
+Сайт доступен в preview-iframe Zo. Для публикации используйте кнопку Publish в UI Zo.
